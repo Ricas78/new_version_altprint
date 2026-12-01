@@ -43,7 +43,8 @@ class MainWindow:
         # Making sub-windows
         self.w1 = ParametersWindow(self.notebook, self.window)
         # self.w2 = StlWindow(self.notebook)
-        self.w3 = GcodeWindow(self.notebook, self.window)
+        self.w3 = GcodeWindow(self.notebook, self.window,
+                              self.w1.labelContainers[1])
 
         # Adicionar abas ao notebook
         self.notebook.add(self.w1.subwindow, text="Parameters set")

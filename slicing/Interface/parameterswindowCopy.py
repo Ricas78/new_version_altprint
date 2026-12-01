@@ -77,7 +77,7 @@ class ParametersWindow(SubWindow):
 
         # Gerando a visualização da BED/build volume
         self.generate_build_volume(
-            "left", X_MAX_DEFAULT, Y_MAX_DEFAULT, Z_MAX_DEFAULT)
+            side_frame="left", label_container=self.labelContainers[1])
 
     def build_parameters_forms(self) -> None:
         ### STL files LabelFrame ###
@@ -212,7 +212,8 @@ class ParametersWindow(SubWindow):
             text_entry="220",
             flag_button=True,
             text_button="Rebuild Build volume",
-            command_function=None
+            command_function=lambda: [self.clean_stls(all_region=True), self.generate_build_volume(
+                side_frame="left", label_container=self.labelContainers[1], frame_ref_entry_X=2, frame_ref_entry_Y=3, frame_ref_entry_Z=4)]
         )
 
         ### Common printing parameters LabelFrame ###

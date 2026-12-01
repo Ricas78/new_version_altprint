@@ -8,21 +8,41 @@ import re  # regex (parse do G-code)
 import numpy as np  # arrays eficientes
 import matplotlib.cm as cm  # mapas de cores
 from Auxiliar_classes.sub_window import SubWindow
-
-
-X_MAX_DEFAULT = 220
-Y_MAX_DEFAULT = 220
-Z_MAX_DEFAULT = 220
+from Auxiliar_classes.label_container import Label_Container
 
 
 class GcodeWindow(SubWindow):
-    def __init__(self, notebook: ttk.Notebook, mainwindow: tk.Tk):
+    def __init__(self, notebook: ttk.Notebook, mainwindow: tk.Tk, labelcontainer: Label_Container):
         super().__init__(notebook, mainwindow)
 
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            X_max = int(
+                labelcontainer.entry[(2, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro X_build_volume")
+            return
+
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            Y_max = int(
+                labelcontainer.entry[(3, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro Y_build_volume")
+            return
+
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            Z_max = int(
+                labelcontainer.entry[(4, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro Z_build_volume")
+            return
+
         # atributos pros metodos
-        self.xMaxSv = tk.StringVar(value=str(X_MAX_DEFAULT))
-        self.yMaxSv = tk.StringVar(value=str(Y_MAX_DEFAULT))
-        self.zMaxSv = tk.StringVar(value=str(Z_MAX_DEFAULT))
+        self.xMaxSv = tk.StringVar(value=str(X_max))
+        self.yMaxSv = tk.StringVar(value=str(Y_max))
+        self.zMaxSv = tk.StringVar(value=str(Z_max))
         # verificar se é necessário isso aqui, talvez por numpy da pra modificar direto, eliminando a necessidade de mais um import
         self.mapaDeCores = cm.coolwarm
         self.layerSliderVar = tk.DoubleVar()
@@ -33,14 +53,16 @@ class GcodeWindow(SubWindow):
         self.gCodeColorLayers = []
         self.gCodePosData = None
 
+
 ############################################################################################
         # tela-container para: botao de abrir gcode, label do status gcode
         self.control_frame = ttk.Frame(self.subwindow, padding="10")
         self.control_frame.pack(side='top', fill='x')
 
-        # botão abrir gcode
+        # botão abrir gcode, atualiza o build volume de acordo com o que foi definido na aba dos parametros e carrega o gcode selecionado
         self.btnLer = ttk.Button(self.control_frame, text="Abrir G-Code",
-                                 command=self.carregarGcodeVispy)
+                                 command=lambda: [self.generate_build_volume(
+                                     side_frame="bottom", label_container=labelcontainer), self.carregarGcodeVispy()])
         self.btnLer.pack(side='left', padx=5)
 
         # label do status gcode
@@ -88,14 +110,37 @@ class GcodeWindow(SubWindow):
 
         # Gerando a visualização da BED/build volume
         self.generate_build_volume(
-            "bottom", X_MAX_DEFAULT, Y_MAX_DEFAULT, Z_MAX_DEFAULT)
+            side_frame="bottom", label_container=labelcontainer)
 
         # objetos que desenham as linhas do gcode
         self.vispy_linha_visual = visuals.Line(parent=self.vispy_view.scene)
 
         self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
 
+    def clear_gcode_visual(self):
+        self.vispy_linha_visual.parent = None
+        self.vispy_linha_visual2.parent = None
+
+        self.layerSliderVar = tk.DoubleVar()
+        self.layerSliderVarH = tk.DoubleVar()
+        self.currentLayer = 1
+        self.nLayers = 0
+        self.gCodeLayers = []
+        self.gCodeColorLayers = []
+        self.gCodePosData = None
+
+        self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
+        self.layerSlider.config(state='disabled')
+        self.layerSliderV.config(state='disabled')
+        # self.layerSliderV.config(from_=self.nLayers, to=1)
+        # self.layerSliderVar.set(self.nLayers)
+
+        self.simularLayerV("0")
+        self.simularGcodeVispy("0")
+
     def carregarGcodeVispy(self):
+
+        self.clear_gcode_visual()
 
         # abrir selecionador de arquivos e selecionar apenas arquivos gcode
         path = filedialog.askopenfilename(
@@ -109,6 +154,11 @@ class GcodeWindow(SubWindow):
         # atualiza o texto da label de status de leitura do gcode
         self.gcodeLabelStatusSv.set(f"Lendo: {os.path.basename(path)}...")
         self.mainwindow.update_idletasks()
+
+        # objetos que desenham as linhas do gcode
+        self.vispy_linha_visual = visuals.Line(parent=self.vispy_view.scene)
+
+        self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
 
         # inicializando variaveis locais
         layersM = []
