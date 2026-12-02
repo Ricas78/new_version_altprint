@@ -4,7 +4,7 @@ import os
 import sys
 import sv_ttk
 # from gcodewindow import GcodeWindow
-from gcodewindowCopy import GcodeWindow
+from gcodewindow2 import GcodeWindow
 # from parameterswindow import ParametersWindow
 from parameterswindowCopy import ParametersWindow
 from Auxiliar_classes.sub_window import SubWindow

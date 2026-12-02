@@ -121,12 +121,12 @@ class GcodeWindow(SubWindow):
         self.vispy_linha_visual.parent = None
         self.vispy_linha_visual2.parent = None
 
-        self.layerSliderVar = tk.DoubleVar()
-        self.layerSliderVarH = tk.DoubleVar()
+        self.layerSliderVar.set(0.0)
+        self.layerSliderVarH.set(0.0)
         self.currentLayer = 1
         self.nLayers = 0
-        self.gCodeLayers = []
-        self.gCodeColorLayers = []
+        self.gCodeLayers.clear()
+        self.gCodeColorLayers.clear()
         self.gCodePosData = None
 
         self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
