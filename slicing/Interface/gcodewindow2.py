@@ -15,34 +15,10 @@ class GcodeWindow(SubWindow):
     def __init__(self, notebook: ttk.Notebook, mainwindow: tk.Tk, labelcontainer: Label_Container):
         super().__init__(notebook, mainwindow)
 
-        # Acessa o valor digitado no entry desejado contido no dicionario
-        try:
-            X_max = int(
-                labelcontainer.entry[(2, 0)].get())
-        except (ValueError, KeyError):
-            print("Digite um valor númerico para o parâmetro X_build_volume")
-            return
-
-        # Acessa o valor digitado no entry desejado contido no dicionario
-        try:
-            Y_max = int(
-                labelcontainer.entry[(3, 0)].get())
-        except (ValueError, KeyError):
-            print("Digite um valor númerico para o parâmetro Y_build_volume")
-            return
-
-        # Acessa o valor digitado no entry desejado contido no dicionario
-        try:
-            Z_max = int(
-                labelcontainer.entry[(4, 0)].get())
-        except (ValueError, KeyError):
-            print("Digite um valor númerico para o parâmetro Z_build_volume")
-            return
-
         # atributos pros metodos
-        self.xMaxSv = tk.StringVar(value=str(X_max))
-        self.yMaxSv = tk.StringVar(value=str(Y_max))
-        self.zMaxSv = tk.StringVar(value=str(Z_max))
+        self.xMaxSv: tk.StringVar = None
+        self.yMaxSv: tk.StringVar = None
+        self.zMaxSv: tk.StringVar = None
         # verificar se é necessário isso aqui, talvez por numpy da pra modificar direto, eliminando a necessidade de mais um import
         self.mapaDeCores = cm.coolwarm
         self.layerSliderVar = tk.DoubleVar()
@@ -53,6 +29,7 @@ class GcodeWindow(SubWindow):
         self.gCodeColorLayers = []
         self.gCodePosData = None
 
+        self.set_build_volume_dimensions(labelcontainer)
 
 ############################################################################################
         # tela-container para: botao de abrir gcode, label do status gcode
@@ -62,7 +39,7 @@ class GcodeWindow(SubWindow):
         # botão abrir gcode, atualiza o build volume de acordo com o que foi definido na aba dos parametros e carrega o gcode selecionado
         self.btnLer = ttk.Button(self.control_frame, text="Abrir G-Code",
                                  command=lambda: [self.generate_build_volume(
-                                     side_frame="bottom", label_container=labelcontainer), self.carregarGcodeVispy()])
+                                     side_frame="bottom", label_container=labelcontainer), self.carregarGcodeVispy(labelcontainer=labelcontainer)])
         self.btnLer.pack(side='left', padx=5)
 
         # label do status gcode
@@ -117,6 +94,36 @@ class GcodeWindow(SubWindow):
 
         self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
 
+    def set_build_volume_dimensions(self, labelcontainer: Label_Container):
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            X_max = int(
+                labelcontainer.entry[(2, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro X_build_volume")
+            return
+
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            Y_max = int(
+                labelcontainer.entry[(3, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro Y_build_volume")
+            return
+
+        # Acessa o valor digitado no entry desejado contido no dicionario
+        try:
+            Z_max = int(
+                labelcontainer.entry[(4, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro Z_build_volume")
+            return
+
+        # atualiza as referencias globais da classe a respeito das dimensoes do build volume
+        self.xMaxSv = tk.StringVar(value=str(X_max))
+        self.yMaxSv = tk.StringVar(value=str(Y_max))
+        self.zMaxSv = tk.StringVar(value=str(Z_max))
+
     def clear_gcode_visual(self):
         self.vispy_linha_visual.parent = None
         self.vispy_linha_visual2.parent = None
@@ -132,14 +139,16 @@ class GcodeWindow(SubWindow):
         self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
         self.layerSlider.config(state='disabled')
         self.layerSliderV.config(state='disabled')
-        # self.layerSliderV.config(from_=self.nLayers, to=1)
-        # self.layerSliderVar.set(self.nLayers)
 
         self.simularLayerV("0")
         self.simularGcodeVispy("0")
 
-    def carregarGcodeVispy(self):
+    def carregarGcodeVispy(self, labelcontainer: Label_Container):
 
+        # Atualiza as dimensões do build volume definido pelo usuário na aba de parâmetros
+        self.set_build_volume_dimensions(labelcontainer)
+
+        # Limpa o gcode anterior, tanto visualmente como as listas que o armazenam tanto suas posições como as cores que as definem (self.gCodeLayers e self.gCodeColorLayers)
         self.clear_gcode_visual()
 
         # abrir selecionador de arquivos e selecionar apenas arquivos gcode
@@ -165,11 +174,8 @@ class GcodeWindow(SubWindow):
         layersC = []
         posicoes = []
         posicoesAUX = []
-        colors = []  # possivelmente essa var pode ser eliminada
         colorsAUX = []
         posAtual = [0.0, 0.0, 0.0]
-        zMax = 0.0
-        flagComeco = True
         zAnterior = None
         nLayers = 0
         eAnterior = 0.0
@@ -185,22 +191,26 @@ class GcodeWindow(SubWindow):
                     # remove comentários
                     linhaStrip = linha.split(';')[0].strip().upper()
 
+                    # se a linha tiver vazia, vai para proxima iteração do laço
                     if not linhaStrip:
                         continue
 
                     # separa linha a linha dos comandos gcode
                     comandos = linhaStrip.split()
 
+                    # Pega exatamente a primeira instrução da linha (ex: G1, M82)
                     cmd_principal = comandos[0]
 
-                    # se comandos tiver vazio, vai para proxima iteração do laço
-                    # Controle de modo de extrusão
+                    # Controle de modo de extrusão, alterna a forma como o código interpretará o valor de E nas próximas linhas
                     if cmd_principal == "M83":
                         extrusaoRelativa = True
                         continue
+
                     elif cmd_principal == "M82":
                         extrusaoRelativa = False
                         continue
+
+                    # comando usado pelo fatiador para zerar o contador do extrusor (comum no início da impressão ou a cada troca de camada).
                     elif cmd_principal == "G92":
                         eReset = re.search(r"E(\-?\d+\.?\d*)", linhaStrip)
                         if eReset:
@@ -230,11 +240,17 @@ class GcodeWindow(SubWindow):
                         # Verifica delta de extrusão (funciona para M82 e M83)
                         deltaE = 0.0
                         if eEncontrado:
+                            # Só entra aqui se a linha contiver a letra E (for mov de extrusao ou retração)
                             eAtual = float(eEncontrado.group(1))
+
+                            # se M83
                             if extrusaoRelativa:
                                 deltaE = eAtual
+
+                            # se M82
                             else:
                                 deltaE = eAtual - eAnterior
+
                             eAnterior = eAtual
 
                         # Só é extrusão se for G1, houver deslocamento XY e deltaE > 0
@@ -245,34 +261,65 @@ class GcodeWindow(SubWindow):
 
                         # Ignora tudo do Start G-code até a primeira extrusão real acontecer
                         if not iniciouImpressao:
+
+                            # Enquanto a impressora estiver fazendo homing, aquecendo, subindo para Z5 ou descendo até o ponto inicial da borda (skirt), movExtruCheck será False.
                             if movExtruCheck:
                                 iniciouImpressao = True
                                 zAnterior = novaPos[2]
                                 nLayers = 1
+
                             else:
                                 posAtual = novaPos
                                 continue
 
+                        # Verifica se alguma coordenada da impressão ultrapassa os limites da mesa
+                        if not avisado:
+                            x_lim = abs(float(self.xMaxSv.get()))
+                            y_lim = abs(float(self.yMaxSv.get()))
+                            z_lim = abs(float(self.zMaxSv.get()))
+
+                            if (novaPos[0] < 0 or novaPos[0] > x_lim or
+                                novaPos[1] < 0 or novaPos[1] > y_lim or
+                                    novaPos[2] < 0 or novaPos[2] > z_lim):
+                                messagebox.showwarning(
+                                    "Aviso", "O G-Code carregado ultrapassa os limites da impressora"
+                                )
+                                avisado = True
+
                         # Detecta troca de camada quando há extrusão em um novo Z
                         if movExtruCheck and novaPos[2] != zAnterior:
+                            # Verifica se posicoes AUX nao é None
                             if posicoesAUX:
                                 layersM.append(posicoesAUX)
                                 layersC.append(colorsAUX)
+
+                                # limpa buffers
                                 posicoesAUX = []
                                 colorsAUX = []
+
+                            # Atualiza altura anterior (que é a altura da camada que foi adicionada em layersM e C) e o contador de layers
                             zAnterior = novaPos[2]
                             nLayers += 1
 
-                        # Só adiciona ao buffer se houve mudança de posição
+                        # Só adiciona aos buffers poscoesAUX e colorAUX se houve mudança de posição
                         if novaPos != posAtual:
+
+                            # se o par de pontos for de extrusão, adicona as cores desse segmento
                             if movExtruCheck:
                                 color = self.mapaDeCores(1.0)
-                            else:
-                                # Travel: usa alpha=0.15 para ficar sutil (ou 0.0 para ocultar)
-                                c = list(self.mapaDeCores(0.0))
-                                c[3] = 0.15
-                                color = tuple(c)
 
+                            # se o par de pontos for de travel, adicona as cores desse segmento
+                            else:
+                                # O colormap coolwarm retorna uma tupla RGBA (R, G, B, Alpha) onde o Alpha (opacidade) vem como 1.0 (100% opaco). Como listas/tuplas são imutáveis, convertemos para lista.
+                                travel_color = list(self.mapaDeCores(0.0))
+
+                                # mudando a opacidade
+                                travel_color[3] = 0.65
+
+                                # voltando para o formato de tupla
+                                color = tuple(travel_color)
+
+                            # adiciona o par de pontos de cada segmento
                             posicoes.append(posAtual)
                             posicoes.append(novaPos)
                             posicoesAUX.append(posAtual)
@@ -281,13 +328,16 @@ class GcodeWindow(SubWindow):
                             colorsAUX.append(color)
                             colorsAUX.append(color)
 
+                        # atualiza a posAtual
                         posAtual = novaPos
 
                 # Salva a última camada restante no buffer
+                # dps que sai do laço, preciso add o que tava no buffer por ultimo pq é referente a ultima camada que só termina quando sai do laço
                 if posicoesAUX:
                     layersM.append(posicoesAUX)
                     layersC.append(colorsAUX)
 
+                # Atualizando a var global da classe referente ao numero de camadas
                 self.nLayers = len(layersM)
 
             # Converte as listas de coordenadas e cores de segmentos em arrays np (mais eficiente pra trabalhar com vispy)
