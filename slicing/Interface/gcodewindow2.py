@@ -49,6 +49,19 @@ class GcodeWindow(SubWindow):
         self.labelStatus = ttk.Label(
             self.control_frame, textvariable=self.gcodeLabelStatusSv)
         self.labelStatus.pack(side='left', padx=10, expand=True, fill='x')
+
+        # botao para habilitar visualiação das linhas de travel
+        self.mostrarTravelVar = tk.BooleanVar(value=True)
+
+        self.chkTravel = ttk.Checkbutton(
+            self.control_frame,
+            text="Mostrar Travel",
+            variable=self.mostrarTravelVar,
+            command=self.atualizar_cores_visualizacao,
+            state='disabled'
+        )
+        self.chkTravel.pack(side='right', padx=5)
+
 ############################################################################################
         # tela-container para: label layers, label de valor do slider e escala do slider (vertical)
         self.vert_frame = ttk.Frame(self.subwindow, padding="10")
@@ -139,6 +152,8 @@ class GcodeWindow(SubWindow):
         self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
         self.layerSlider.config(state='disabled')
         self.layerSliderV.config(state='disabled')
+        #
+        self.chkTravel.config(state='disabled')
 
         self.simularLayerV("0")
         self.simularGcodeVispy("0")
@@ -365,6 +380,11 @@ class GcodeWindow(SubWindow):
             self.layerSliderV.config(state='normal')
             self.simularLayerV(str(nLayers))
 
+            # Habilita a visualização das linhas de travel e aplica o estado atual do checkbox
+            self.chkTravel.config(state='normal')
+            if not self.mostrarTravelVar.get():
+                self.atualizar_cores_visualizacao()
+
             # Ajuste de camera
             # Pega a coordenada mínima que aparece em todos os eixos das coordenadas na lista de gcode
             x_min, y_min, z_min = np.min(self.gCodePosData, axis=0)
@@ -395,6 +415,39 @@ class GcodeWindow(SubWindow):
             self.layerSlider.config(state='disabled')
             self.layerSliderV.config(state='disabled')
 
+    def atualizar_cores_visualizacao(self):
+        if not self.gCodeColorLayers:
+            return
+
+        # Define opacidade: 0.65 quando marcado, 0.0 (invisível) quando desmarcado
+        novo_alpha = 0.65 if self.mostrarTravelVar.get() else 0.0
+
+        # Varre as cores dos vértices de cada camada do gcode
+        for cores_camada in self.gCodeColorLayers:
+
+            # Essas duas linhas utilizam uma técnica muito comum e poderosa da biblioteca NumPy chamada Indexação Booleana (Boolean Masking). Ela permite filtrar e modificar milhares de valores simultaneamente sem precisar escrever laços for lentos.
+            # cores_camada é uma matriz de formato (N, 4), onde N é o número de vértices daquela camada e 4 são os canais de cor RGBA (Red, Green, Blue, Alpha/Opacidade).
+            # No colormap coolwarm: travel (0.0) tem Red < 0.5; extrusão (1.0) tem Red > 0.5
+
+            # O símbolo : antes da vírgula significa "pegue todas as linhas" (todos os vértices da camada).
+            # O 0 depois da vírgula significa "pegue apenas a coluna 0" (o canal Red).
+            # cores_camada[:, 0] = uma lista unidimensional apenas com os valores de vermelho para cada vértice
+            # mascara_travel = lista cores_camada[:, 0] só que para os vértices com valor de Red < 0.5 (travel) ele substituia o valor para "True" e se for maior (Extrusão) ele substitui para "False"
+            mascara_travel = cores_camada[:, 0] < 0.5
+
+            # Ao passar mascara_travel no lugar do índice das linhas, o NumPy seleciona apenas as linhas onde a máscara é True e atualiza o canal Alpha de cada uma dessas linhas (visualização do travel), ignorando completamente as linhas False
+            cores_camada[mascara_travel, 3] = novo_alpha
+
+            # Uma alternativa clássica a essas duas linhas seria (recursos do Numpy):
+            # for i in range(len(cores_camada)):
+            #    if cores_camada[i][0] < 0.5:
+            #        cores_camada[i][3] = novo_alpha
+            # Porém, em um arquivo G-code grande (com 200.000 vértices), o for em Python executaria 200.000 iterações lentas toda vez que você clicasse no checkbox. Com a máscara booleana, o NumPy executa toda essa operação em código C compilado de uma única vez, levando frações de milissegundo.
+
+        # Redesenha a visualização atual respeitando a posição do slider vertical
+        self.simularLayerV(str(self.currentLayer))
+        # self.simularGcodeVispy(str(int(self.layerSliderVarH.get())))
+
     def simularLayerV(self, sliderValStr):
 
         # pega o valor setado no slider vertical e converte pra int
@@ -417,7 +470,7 @@ class GcodeWindow(SubWindow):
         gCodeAcumulado = np.concatenate(camadas_para_unir, axis=0)
         gCodeAcumuladoCor = np.concatenate(cor_camadas, axis=0)
 
-        # inicializa a camada selecionada com o slider vertical em 100%
+        # inicializa a camada selecionada com o slider horizontal em 100%
         self.simularGcodeVispy(str(len(self.gCodeLayers[self.currentLayer-1])))
 
         # renderizando gcode das camadas até a camda atual definida pelo o usuário no sliderV
@@ -430,31 +483,35 @@ class GcodeWindow(SubWindow):
             connect='segments'
         )
 
-        # Se a camada atual n for a primeira, ele habilita a construção da sombra das camadas anteriores
+        # Se a camada atual não for a primeira, ele habilita a construção da sombra das camadas anteriores
         if self.currentLayer > 1:
 
-            # pegas as camadas até a anterior a atual (pq é a sombra)
+            # pegas as camadas (coordenadas e cores) até a anterior a atual (pq é a sombra)
             camadas_para_unir_Sup = self.gCodeLayers[:self.currentLayer-1]
-            # n fiz uma copia da lista de cores de comandos para cada camada pq como vou usar uma só cor pra sombra, posso usar a mesma lista de cima que me fornecerá o mesmo num de elementos
+            cores_para_unir_Sup = self.gCodeColorLayers[:self.currentLayer-1]
 
-            # concatena todos os movs das camdas em um unico vetor
+            # concatena todos os movs das camdas e cores em vetores Numpy
             gCodeAcumuladoSup = np.concatenate(camadas_para_unir_Sup, axis=0)
+            gCodeAcumuladoCorRef = np.concatenate(cores_para_unir_Sup, axis=0)
 
-            # Agora self.gCodeAcumuladoSup é um único array NumPyzão com formato (todos os movs/linhas gcode de camdas até a camada atual-1, 3)
-
-            cor_escolhida = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+            # Filtra apenas os vértices de EXTRUSÃO (onde canal Vermelho R > 0.5), descartando os travels
+            # mascara_extrusão é uma lista onde pega todos os vértices de extrusão (canal 0 (Red) do RGB > 0.5) e coloca true, para os vertices com R < 0.5 coloca false
+            mascara_extrusao = gCodeAcumuladoCorRef[:, 0] > 0.5
+            # Atualiza gCodeAcumuladoSup pra ter somente os vertices identificados com true (extrusão neste caso)
+            gCodeAcumuladoSup = gCodeAcumuladoSup[mascara_extrusao]
 
             # Pegamos o número total de linhas acumuladas, como o numero de linhas de comando gcode tem o mesmo numero de linhas das suas respectivas cores de mov, uso a mesma lista (comandos/movs)
             total_linhas = len(gCodeAcumuladoSup)
-
-            # Criamos a matriz de cores repetindo a 'cor_escolhida' para cada linha do G-code
-            gCodeAcumuladoCorSup = np.tile(
-                cor_escolhida, (total_linhas, 1))
 
             # Trava de segurança: se o array final por acaso estiver vazio, não renderiza
             if total_linhas == 0:
                 self.vispy_linha_visual2.visible = False
                 return
+
+            # Criamos a matriz de cores repetindo a 'cor_escolhida' para cada linha do G-code
+            cor_escolhida = np.array([0.0, 0.0, 0.0, 0.5], dtype=np.float32)
+            gCodeAcumuladoCorSup = np.tile(
+                cor_escolhida, (total_linhas, 1))
 
             # Desabilita a renderização mas deixa toda a estrutura de visualização construida em segundo plano
             self.vispy_linha_visual2.visible = False
@@ -462,7 +519,7 @@ class GcodeWindow(SubWindow):
                 pos=gCodeAcumuladoSup,
                 color=gCodeAcumuladoCorSup,
                 # utilizando strip ao inves de segment pq n preciso que a sombra passe pedaço por pedaço das trajetorias e sim que pode gerar de uma vez direto
-                connect='strip'
+                connect='segments'
             )
 
         else:

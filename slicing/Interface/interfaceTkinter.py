@@ -39,6 +39,8 @@ class MainWindow:
         self.notebook = ttk.Notebook(window)
         self.notebook.pack(expand=True, fill='both',
                            side='top', pady=5, padx=10)
+        # quando o usuário trocar de aba após mudar o tema, a cor de fundo pendente é aplicada com segurança já com o canvas mapeado e ativo
+        self.notebook.bind("<<NotebookTabChanged>>", self.on_tab_changed)
 
         # Making sub-windows
         self.w1 = ParametersWindow(self.notebook, self.window)
@@ -53,7 +55,7 @@ class MainWindow:
 
         # botão com recurso de troca de modo claro-escuro
         self.iconeTema = tk.PhotoImage(
-            file=os.path.join(ASSET_PATH, "D:\Github\_new_version_altprint\slicing\Interface\mudarTema.png"))
+            file=os.path.join(ASSET_PATH, "slicing\Interface\mudarTema.png"))
 
         self.botaoTema = ttk.Button(
             self.conTela, image=self.iconeTema, command=lambda: [self.mudarTema_Window_Comum(), self.mudarTema_Window(self.w1), self.mudarTema_Window(self.w3)])
@@ -79,7 +81,46 @@ class MainWindow:
         else:
             bg_color = "#F0F0F0"
 
-        subwindow.vispyCanvas.bgcolor = bg_color
+        # Garante que o contexto OpenGL deste canvas específico esteja ativo antes de qualquer comando (alterar bgcolor) e só redesenhe o canvas da aba que está realmente visível na tela (deixando a aba oculta atualizar apenas quando o usuário clicar nela).
+        native_widget = subwindow.vispyCanvas.native
+
+        if native_widget.winfo_ismapped():
+            native_widget.tkMakeCurrent()
+            subwindow.vispyCanvas.bgcolor = bg_color
+            subwindow.vispyCanvas.update()
+
+        else:
+            # Se a aba estiver oculta, apenas guarda a cor para aplicar quando a aba for exibida
+            subwindow._pending_bgcolor = bg_color
+
+    # event (um objeto enviado automaticamente pelo Tkinter contendo informações sobre o evento <<NotebookTabChanged>>, obrigatório na assinatura mesmo que não seja usado diretamente dentro da função).
+    def on_tab_changed(self, event):
+
+        # Identificação da aba que o usuário acabou de clicar
+        aba_atual = self.notebook.index(self.notebook.select())
+        # Mapeamento para o objeto SubWindow: Seleciona qual instância da sua classe contém o canvas 3D correspondente à aba ativa
+        subwindow = self.w1 if aba_atual == 0 else self.w3
+
+        # checar se o objeto subwindow possui o atributo vispyCanvas e se ele já foi inicializado (is not None). Isso evita um AttributeError caso alguma aba ainda não tenha criado sua cena 3D
+        if getattr(subwindow, "vispyCanvas", None) is not None:
+
+            # Acesso ao widget nativo do Tkinter: O vispyCanvas é uma abstração do VisPy. A propriedade .native retorna o widget real do Tkinter que hospeda a janela OpenGL por baixo dos panos (uma instância de VispyCanvas herdada de pyopengltk.OpenGLFrame)
+            native_widget = subwindow.vispyCanvas.native
+
+            # Troca de contexto OpenGL: Como há mais de um canvas OpenGL no mesmo programa, a placa de vídeo (GPU) precisa saber em qual "tela" os próximos comandos gráficos devem ser executados. tkMakeCurrent() informa ao driver OpenGL que o contexto da aba recém-selecionada agora é o contexto ativo, evitando que comandos de um canvas vazem para o outro e causem GL_INVALID_VALUE.
+            native_widget.tkMakeCurrent()
+
+            # Checagem de tema pendente: Verifica se o atributo temporário _pending_bgcolor foi criado naquela subwindow
+            if hasattr(subwindow, "_pending_bgcolor"):
+
+                # Aplicação da nova cor de fundo: Agora que a aba está visível na tela e com seu contexto OpenGL ativo, altera a cor de fundo do cenário 3D para o valor guardado
+                subwindow.vispyCanvas.bgcolor = subwindow._pending_bgcolor
+
+                # Limpeza da flag: Remove o atributo _pending_bgcolor do objeto subwindow usando del para que o código saiba que a pendência já foi resolvida e não precise reatribuir a cor novamente nas próximas trocas de aba.
+                del subwindow._pending_bgcolor
+
+            # Renderização da tela para atualizar a imagem
+            subwindow.vispyCanvas.update()
 
 
 if __name__ == "__main__":
