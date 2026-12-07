@@ -35,7 +35,7 @@ class SubWindow:
 
         # Acessa de forma segura o valor do parametro X_build_volume digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
         try:
-            X_max = int(
+            X_max = float(
                 label_container.entry[(frame_ref_entry_X, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro X_build_volume")
@@ -43,7 +43,7 @@ class SubWindow:
 
         # Acessa de forma segura o valor do parametro Y_build_volume digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
         try:
-            Y_max = int(
+            Y_max = float(
                 label_container.entry[(frame_ref_entry_Y, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro Y_build_volume")
@@ -51,7 +51,7 @@ class SubWindow:
 
         # Acessa de forma segura o valor do parametro Z_build_volume digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
         try:
-            Z_max = int(
+            Z_max = float(
                 label_container.entry[(frame_ref_entry_Z, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro Z_build_volume")
@@ -97,7 +97,7 @@ class SubWindow:
 
         # centralizando a bed
         bed.transform = MatrixTransform()
-        bed.transform.translate((X_max/2, Y_max/2, 0))
+        bed.transform.translate((X_max/2.0, Y_max/2.0, 0))
 
         # adicionando a estrutura de dados de visualizaçao da bed
         self.build_volume_visual.append(bed)
@@ -107,29 +107,29 @@ class SubWindow:
         step = 10
 
         # grade base da mesa
-        for x in range(0, X_max + 1, step):
-            grid_points.append([x, 0, 0])
-            grid_points.append([x, Y_max, 0])
+        for x in range(0, int(X_max) + 1, step):
+            grid_points.append([x, 0.0, 0.0])
+            grid_points.append([x, Y_max, 0.0])
 
-        for y in range(0, Y_max + 1, step):
-            grid_points.append([0, y, 0])
-            grid_points.append([X_max, y, 0])
+        for y in range(0, int(Y_max) + 1, step):
+            grid_points.append([0.0, y, 0.0])
+            grid_points.append([X_max, y, 0.0])
 
         # grade altura da mesa
-        for x in range(0, X_max + 1, X_max):
-            grid_points.append([x, 0, Z_max])
+        for x in range(0, int(X_max) + 1, int(X_max)):
+            grid_points.append([x, 0.0, Z_max])
             grid_points.append([x, Y_max, Z_max])
-            grid_points.append([x, 0, 0])
-            grid_points.append([x, 0, Z_max])
-            grid_points.append([x, Y_max, 0])
+            grid_points.append([x, 0.0, 0.0])
+            grid_points.append([x, 0.0, Z_max])
+            grid_points.append([x, Y_max, 0.0])
             grid_points.append([x, Y_max, Z_max])
 
-        for y in range(0, Y_max + 1, Y_max):
-            grid_points.append([0, y, Z_max])
+        for y in range(0, int(Y_max) + 1, int(Y_max)):
+            grid_points.append([0.0, y, Z_max])
             grid_points.append([X_max, y, Z_max])
-            grid_points.append([0, y, 0])
-            grid_points.append([0, y, Z_max])
-            grid_points.append([X_max, y, 0])
+            grid_points.append([0.0, y, 0.0])
+            grid_points.append([0.0, y, Z_max])
+            grid_points.append([X_max, y, 0.0])
             grid_points.append([X_max, y, Z_max])
 
         # convertendo em np array para visualização

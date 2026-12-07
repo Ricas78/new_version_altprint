@@ -156,7 +156,7 @@ class ParametersWindow(SubWindow):
         self.printer_setup.pack(fill="x", padx=10, pady=10)
 
         # criando e armazenando toda a estrutura que será inserida dentro da Labelframe dos Printer Setup
-        self.labelContainers.append(Label_Container(self.printer_setup, 5))
+        self.labelContainers.append(Label_Container(self.printer_setup, 6))
 
         # criando o parametro que estará dentro do frame 0 da Labelframe "Printer Setup"
         self.labelContainers[1].inserir_parametro(
@@ -187,7 +187,7 @@ class ParametersWindow(SubWindow):
             frame_ref=2,
             text_label="X max Build volume (mm):",
             width_entry=5,
-            text_entry="220",
+            text_entry="220.0",
             flag_button=False,
             text_button=None,
             command_function=None
@@ -198,7 +198,7 @@ class ParametersWindow(SubWindow):
             frame_ref=3,
             text_label="Y max Build volume (mm):",
             width_entry=5,
-            text_entry="220",
+            text_entry="220.0",
             flag_button=False,
             text_button=None,
             command_function=None
@@ -209,11 +209,22 @@ class ParametersWindow(SubWindow):
             frame_ref=4,
             text_label="Z max Build volume (mm):",
             width_entry=5,
-            text_entry="220",
+            text_entry="220.0",
             flag_button=True,
             text_button="Rebuild Build volume",
             command_function=lambda: [self.clean_stls(all_region=True), self.generate_build_volume(
                 side_frame="left", label_container=self.labelContainers[1], frame_ref_entry_X=2, frame_ref_entry_Y=3, frame_ref_entry_Z=4)]
+        )
+
+        # criando o parametro que estará dentro do frame 5 da Labelframe "Printer Setup"
+        self.labelContainers[1].inserir_parametro(
+            frame_ref=5,
+            text_label="Nozzle diameter:",
+            width_entry=5,
+            text_entry="0.4",
+            flag_button=False,
+            text_button=None,
+            command_function=None
         )
 
         ### Common printing parameters LabelFrame ###

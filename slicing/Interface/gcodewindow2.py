@@ -28,6 +28,8 @@ class GcodeWindow(SubWindow):
         self.gCodeLayers = []
         self.gCodeColorLayers = []
         self.gCodePosData = None
+        self.diameter_noozle = float(labelcontainer.entry[(5, 0)].get())
+        self.layer_height: float = 0.2
 
         self.set_build_volume_dimensions(labelcontainer)
 
@@ -105,12 +107,21 @@ class GcodeWindow(SubWindow):
         # objetos que desenham as linhas do gcode
         self.vispy_linha_visual = visuals.Line(parent=self.vispy_view.scene)
 
-        self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
+        # self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
+
+        # objeto que desenha o volume 3D das linhas de extrusão do gcode
+        self.vispy_extrusao_mesh = visuals.Mesh(
+            shading='flat', parent=self.vispy_view.scene)
+
+        self.vispy_sombra_mesh = visuals.Mesh(
+            shading='flat', parent=self.vispy_view.scene)
 
     def set_build_volume_dimensions(self, labelcontainer: Label_Container):
+        """Método para atualizar as dimensões do build de impressão"""
+
         # Acessa o valor digitado no entry desejado contido no dicionario
         try:
-            X_max = int(
+            X_max = float(
                 labelcontainer.entry[(2, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro X_build_volume")
@@ -118,7 +129,7 @@ class GcodeWindow(SubWindow):
 
         # Acessa o valor digitado no entry desejado contido no dicionario
         try:
-            Y_max = int(
+            Y_max = float(
                 labelcontainer.entry[(3, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro Y_build_volume")
@@ -126,7 +137,7 @@ class GcodeWindow(SubWindow):
 
         # Acessa o valor digitado no entry desejado contido no dicionario
         try:
-            Z_max = int(
+            Z_max = float(
                 labelcontainer.entry[(4, 0)].get())
         except (ValueError, KeyError):
             print("Digite um valor númerico para o parâmetro Z_build_volume")
@@ -138,8 +149,12 @@ class GcodeWindow(SubWindow):
         self.zMaxSv = tk.StringVar(value=str(Z_max))
 
     def clear_gcode_visual(self):
+        """Método para limpar todas as estruturas de dados referente ao Gcode anterior"""
+
         self.vispy_linha_visual.parent = None
-        self.vispy_linha_visual2.parent = None
+        # self.vispy_linha_visual2.parent = None
+        self.vispy_extrusao_mesh.parent = None
+        self.vispy_sombra_mesh.parent = None
 
         self.layerSliderVar.set(0.0)
         self.layerSliderVarH.set(0.0)
@@ -148,6 +163,8 @@ class GcodeWindow(SubWindow):
         self.gCodeLayers.clear()
         self.gCodeColorLayers.clear()
         self.gCodePosData = None
+        self.diameter_noozle = 0.4
+        self.layer_height = 0.2
 
         self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
         self.layerSlider.config(state='disabled')
@@ -159,12 +176,16 @@ class GcodeWindow(SubWindow):
         self.simularGcodeVispy("0")
 
     def carregarGcodeVispy(self, labelcontainer: Label_Container):
+        """Método para ler o arquivo Gcode e preparar a sua estrutura de visualização"""
 
         # Atualiza as dimensões do build volume definido pelo usuário na aba de parâmetros
         self.set_build_volume_dimensions(labelcontainer)
 
         # Limpa o gcode anterior, tanto visualmente como as listas que o armazenam tanto suas posições como as cores que as definem (self.gCodeLayers e self.gCodeColorLayers)
         self.clear_gcode_visual()
+
+        # atualiza o valor setado para o diametro do bico
+        self.diameter_noozle = float(labelcontainer.entry[(5, 0)].get())
 
         # abrir selecionador de arquivos e selecionar apenas arquivos gcode
         path = filedialog.askopenfilename(
@@ -181,8 +202,13 @@ class GcodeWindow(SubWindow):
 
         # objetos que desenham as linhas do gcode
         self.vispy_linha_visual = visuals.Line(parent=self.vispy_view.scene)
+        # self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
 
-        self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
+        # objeto que desenha o volume 3D das linhas de extrusão do gcode
+        self.vispy_extrusao_mesh = visuals.Mesh(
+            shading='flat', parent=self.vispy_view.scene)
+        self.vispy_sombra_mesh = visuals.Mesh(
+            shading='flat', parent=self.vispy_view.scene)
 
         # inicializando variaveis locais
         layersM = []
@@ -191,7 +217,7 @@ class GcodeWindow(SubWindow):
         posicoesAUX = []
         colorsAUX = []
         posAtual = [0.0, 0.0, 0.0]
-        zAnterior = None
+        zAnterior = 0.0
         nLayers = 0
         eAnterior = 0.0
         extrusaoRelativa = False
@@ -280,6 +306,8 @@ class GcodeWindow(SubWindow):
                             # Enquanto a impressora estiver fazendo homing, aquecendo, subindo para Z5 ou descendo até o ponto inicial da borda (skirt), movExtruCheck será False.
                             if movExtruCheck:
                                 iniciouImpressao = True
+                                # define a altura de camada
+                                self.layer_height = novaPos[2] - zAnterior
                                 zAnterior = novaPos[2]
                                 nLayers = 1
 
@@ -378,6 +406,8 @@ class GcodeWindow(SubWindow):
             self.layerSliderV.config(from_=self.nLayers, to=1)
             self.layerSliderVar.set(self.nLayers)
             self.layerSliderV.config(state='normal')
+
+            # Inicializa na ultima camada
             self.simularLayerV(str(nLayers))
 
             # Habilita a visualização das linhas de travel e aplica o estado atual do checkbox
@@ -416,6 +446,7 @@ class GcodeWindow(SubWindow):
             self.layerSliderV.config(state='disabled')
 
     def atualizar_cores_visualizacao(self):
+        """Método para habilitar ou desabilitar a visualização das linhas de travel"""
         if not self.gCodeColorLayers:
             return
 
@@ -446,9 +477,79 @@ class GcodeWindow(SubWindow):
 
         # Redesenha a visualização atual respeitando a posição do slider vertical
         self.simularLayerV(str(self.currentLayer))
-        # self.simularGcodeVispy(str(int(self.layerSliderVarH.get())))
+
+    def gerar_malha_extrusao(self, pontos_segmentos: np.ndarray, largura: float, altura: float):
+        """Método para criar a geometria de visualização do cordão de extrusão"""
+
+        # Separa os pontos iniciais (pares: 0, 2, 4...) e finais (ímpares: 1, 3, 5...)
+        p0 = pontos_segmentos[0::2]
+        p1 = pontos_segmentos[1::2]
+        m = len(p0)
+
+        # Calcula o vetor direção (dx, dy) no plano XY e o comprimento de cada segmento
+        direcao = p1[:, :2] - p0[:, :2]
+        comprimento = np.linalg.norm(direcao, axis=1, keepdims=True)
+        comprimento = np.where(comprimento == 0, 1.0, comprimento)
+
+        # Calcula o vetor perpendicular unitário (-dy, dx) para expandir a largura (W) para os lados
+        perp_xy = np.column_stack(
+            [-direcao[:, 1], direcao[:, 0]]) / comprimento
+        offset_w = np.column_stack(
+            [perp_xy * (largura / 2.0), np.zeros(m, dtype=np.float32)])
+
+        # Deslocamento do chanfro: rebaixa as bordas superiores em um fator da altura para criar o vinco entre filamentos
+        chanfro_factor = 0.25
+        offset_chanfro = np.array(
+            [0.0, 0.0, altura * chanfro_factor], dtype=np.float32)
+
+        # Deslocamento vertical total para a base do filamento
+        offset_h = np.array([0.0, 0.0, altura], dtype=np.float32)
+
+        # 1. Bordas superiores externas (levemente rebaixadas pelo chanfro)
+        v0 = p0 + offset_w - offset_chanfro
+        v1 = p0 - offset_w - offset_chanfro
+        v2 = p1 - offset_w - offset_chanfro
+        v3 = p1 + offset_w - offset_chanfro
+
+        # 2. Base inferior do filamento
+        v4 = p0 + offset_w - offset_h
+        v5 = p0 - offset_w - offset_h
+        v6 = p1 - offset_w - offset_h
+        v7 = p1 + offset_w - offset_h
+
+        plane_factor = 0.05
+        # 3. Platô central superior (na altura Z exata, ocupando um fator da largura total)
+        v8 = p0 + (offset_w * plane_factor)
+        v9 = p0 - (offset_w * plane_factor)
+        v10 = p1 - (offset_w * plane_factor)
+        v11 = p1 + (offset_w * plane_factor)
+
+        # Empilha os 12 vértices de cada segmento -> formato (M*12, 3)
+        vertices = np.stack(
+            [v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11],
+            axis=1
+        ).reshape(-1, 3).astype(np.float32)
+
+        # Define os 14 triângulos (faces) do prisma chanfrado
+        faces_base = np.array([
+            # Platô central superior (mais iluminado)
+            [8, 9, 10], [8, 10, 11],
+            [0, 8, 11], [0, 11, 3],    # Rampa/chanfro esquerdo (sombra suave)
+            [9, 1, 2], [9, 2, 10],     # Rampa/chanfro direito (sombra suave)
+            [0, 3, 7], [0, 7, 4],      # Lateral vertical esquerda
+            [1, 5, 6], [1, 6, 2],      # Lateral vertical direita
+            [0, 4, 5], [0, 5, 1],      # Tampa inicial
+            [3, 2, 6], [3, 6, 7],      # Tampa final
+        ], dtype=np.uint32)
+
+        # Como cada segmento agora tem 12 vértices (antes eram 8), o salto do offset passa a ser * 12
+        offsets = (np.arange(m, dtype=np.uint32) * 12)[:, None, None]
+        faces = (faces_base[None, :, :] + offsets).reshape(-1, 3)
+
+        return vertices, faces
 
     def simularLayerV(self, sliderValStr):
+        """Método que cria a visualizaçao do gcode para slider vertical (visualização de camada completas)"""
 
         # pega o valor setado no slider vertical e converte pra int
         self.currentLayer = int(float(sliderValStr))
@@ -458,7 +559,10 @@ class GcodeWindow(SubWindow):
 
         # Se o slider estiver no zero, não há o que concatenar
         if self.currentLayer <= 0:
+
             self.vispy_linha_visual.visible = False
+            self.vispy_extrusao_mesh.visible = False
+            self.vispy_sombra_mesh.visible = False
             return
 
         # Pega todas as camadas do início até a camada atual de uma vez só
@@ -473,14 +577,36 @@ class GcodeWindow(SubWindow):
         # inicializa a camada selecionada com o slider horizontal em 100%
         self.simularGcodeVispy(str(len(self.gCodeLayers[self.currentLayer-1])))
 
-        # renderizando gcode das camadas até a camda atual definida pelo o usuário no sliderV
-        self.vispy_linha_visual.visible = True
+        # Se o botão de travel estiver habilitado (true), ele carrega as linhas visuais que contém os travel movs
+        if self.mostrarTravelVar.get():
 
-        # Envia os dados pro Vispy, relacionando cada par de coordenadas de movimento com o respectivo par de cor
-        self.vispy_linha_visual.set_data(
-            pos=gCodeAcumulado,
-            color=gCodeAcumuladoCor,
-            connect='segments'
+            # renderizando gcode das camadas até a camda atual definida pelo o usuário no sliderV
+            self.vispy_linha_visual.visible = True
+
+            # Envia os dados pro Vispy, relacionando cada par de coordenadas de movimento com o respectivo par de cor
+            self.vispy_linha_visual.set_data(
+                pos=gCodeAcumulado,
+                color=gCodeAcumuladoCor,
+                connect='segments'
+            )
+
+        # Filtra apenas os vértices de EXTRUSÃO (onde canal Vermelho R > 0.5), descartando os travels
+        # mascara_extrusão é uma lista onde pega todos os vértices de extrusão (canal 0 (Red) do RGB > 0.5) e coloca true, para os vertices com R < 0.5 coloca false
+        mascara_extrusao = gCodeAcumuladoCor[:, 0] > 0.5
+        # Atualiza gCodeAcumuladoSup pra ter somente os vertices identificados com true (extrusão neste caso)
+        gCodeAcumulado = gCodeAcumulado[mascara_extrusao]
+
+        # Gera a malha 3D para todas as camadas anteriores de uma vez
+        verts, faces = self.gerar_malha_extrusao(
+            gCodeAcumulado, largura=self.diameter_noozle, altura=self.layer_height)
+
+        # Aplica a cor vermelha na mesh de extrusão
+        self.vispy_extrusao_mesh.visible = True
+        self.vispy_extrusao_mesh.set_data(
+            vertices=verts,
+            faces=faces,
+            # Cinza escuro com sombreamento 3D
+            color=(1.0, 0.0, 0.0, 1.0)
         )
 
         # Se a camada atual não for a primeira, ele habilita a construção da sombra das camadas anteriores
@@ -496,38 +622,37 @@ class GcodeWindow(SubWindow):
 
             # Filtra apenas os vértices de EXTRUSÃO (onde canal Vermelho R > 0.5), descartando os travels
             # mascara_extrusão é uma lista onde pega todos os vértices de extrusão (canal 0 (Red) do RGB > 0.5) e coloca true, para os vertices com R < 0.5 coloca false
-            mascara_extrusao = gCodeAcumuladoCorRef[:, 0] > 0.5
+            mascara_extrusao_sombra = gCodeAcumuladoCorRef[:, 0] > 0.5
             # Atualiza gCodeAcumuladoSup pra ter somente os vertices identificados com true (extrusão neste caso)
-            gCodeAcumuladoSup = gCodeAcumuladoSup[mascara_extrusao]
+            gCodeAcumuladoSup = gCodeAcumuladoSup[mascara_extrusao_sombra]
 
             # Pegamos o número total de linhas acumuladas, como o numero de linhas de comando gcode tem o mesmo numero de linhas das suas respectivas cores de mov, uso a mesma lista (comandos/movs)
             total_linhas = len(gCodeAcumuladoSup)
 
             # Trava de segurança: se o array final por acaso estiver vazio, não renderiza
-            if total_linhas == 0:
-                self.vispy_linha_visual2.visible = False
+            if total_linhas < 2:
+                self.vispy_sombra_mesh.visible = False
                 return
 
-            # Criamos a matriz de cores repetindo a 'cor_escolhida' para cada linha do G-code
-            cor_escolhida = np.array([0.0, 0.0, 0.0, 0.5], dtype=np.float32)
-            gCodeAcumuladoCorSup = np.tile(
-                cor_escolhida, (total_linhas, 1))
+            # Gera a malha 3D para todas as camadas anteriores de uma vez
+            verts_sup, faces_sup = self.gerar_malha_extrusao(
+                gCodeAcumuladoSup, largura=self.diameter_noozle, altura=self.layer_height)
 
-            # Desabilita a renderização mas deixa toda a estrutura de visualização construida em segundo plano
-            self.vispy_linha_visual2.visible = False
-            self.vispy_linha_visual2.set_data(
-                pos=gCodeAcumuladoSup,
-                color=gCodeAcumuladoCorSup,
-                # utilizando strip ao inves de segment pq n preciso que a sombra passe pedaço por pedaço das trajetorias e sim que pode gerar de uma vez direto
-                connect='segments'
+            # Aplica a cor cinza escuro
+            self.vispy_sombra_mesh.visible = False
+            self.vispy_sombra_mesh.set_data(
+                vertices=verts_sup,
+                faces=faces_sup,
+                color=(0.25, 0.25, 0.25, 0.5)
             )
 
         else:
             # Deixa desabilitada a renderização estrutura visual da sombra
-            self.vispy_linha_visual2.visible = False
+            self.vispy_sombra_mesh.visible = False
             return
 
     def simularGcodeVispy(self, sliderValStr):
+        """Método que cria a visualizaçao do gcode para slider horizontal (visualização em detalhes da camada atual)"""
 
         try:
             # converte o valor do slider que vem inicialmente com String
@@ -540,6 +665,7 @@ class GcodeWindow(SubWindow):
         if current_vertices <= 0:
             # Esconde em vez de mandar array vazio
             self.vispy_linha_visual.visible = False
+            self.vispy_extrusao_mesh.visible = False
 
             percent = 0.0
             self.layerSliderValor.config(text=f"{percent:.1f} %")
@@ -570,21 +696,46 @@ class GcodeWindow(SubWindow):
         gCodeCurrent = self.gCodeLayers[self.currentLayer-1]
         gCodeColorCurrent = self.gCodeColorLayers[self.currentLayer-1]
 
+        # Fatia os dados até o movimento selecionado no slider horizontal
+        pts_slice = gCodeCurrent[:current_vertices]
+        cor_slice = gCodeColorCurrent[:current_vertices]
+
         # SE POR ALGUM MOTIVO O ARRAY DA CAMADA VIER VAZIO DE FATO, EVITA O CRASH
-        if len(gCodeCurrent[:current_vertices]) == 0:
+        if len(pts_slice) == 0:
             self.vispy_linha_visual.visible = False
+            self.vispy_extrusao_mesh.visible = False
             return
 
-        # renderizando gcode atual
-        # se a camada atual for > 1, a "sombra" das camadas anteriores renderiza
+        # Se a camada atual for > 1, a "sombra" das camadas anteriores renderiza
         if self.currentLayer > 1:
-            self.vispy_linha_visual2.visible = True
+            # self.vispy_linha_visual2.visible = True
+            self.vispy_sombra_mesh.visible = True
 
-        # renderiza a camada atual até as linhas de gcode/movs selecionadas pelo usuario no sliderH
-        self.vispy_linha_visual.visible = True
+        # 1. Filtra apenas os pontos de EXTRUSÃO (Red > 0.5) para gerar o volume 3D
+        masc_extrusao = cor_slice[:, 0] > 0.5
+        pts_extrusao = pts_slice[masc_extrusao]
 
-        self.vispy_linha_visual.set_data(
-            pos=gCodeCurrent[:current_vertices],
-            color=gCodeColorCurrent[:current_vertices],
-            connect='segments'
-        )
+        if len(pts_extrusao) >= 2:
+            verts, faces = self.gerar_malha_extrusao(
+                pts_extrusao, largura=self.diameter_noozle, altura=self.layer_height)
+            # Pega a cor vermelha da extrusão
+            cor_extrusao = (1.0, 0.0, 0.0, 1.0)
+            self.vispy_extrusao_mesh.set_data(
+                vertices=verts, faces=faces, color=cor_extrusao)
+            self.vispy_extrusao_mesh.visible = True
+        else:
+            self.vispy_extrusao_mesh.visible = False
+
+        # 2. Filtra apenas os segmentos de TRAVEL (~masc_extrusao) para o vispy_linha_visual
+        pts_travel = pts_slice[~masc_extrusao]
+        cor_travel = cor_slice[~masc_extrusao]
+
+        if len(pts_travel) >= 2 and self.mostrarTravelVar.get():
+            self.vispy_linha_visual.set_data(
+                pos=pts_travel,
+                color=cor_travel,
+                connect='segments'
+            )
+            self.vispy_linha_visual.visible = True
+        else:
+            self.vispy_linha_visual.visible = False

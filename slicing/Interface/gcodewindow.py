@@ -50,9 +50,8 @@ class GcodeWindow(SubWindow):
             self.control_frame, textvariable=self.gcodeLabelStatusSv)
         self.labelStatus.pack(side='left', padx=10, expand=True, fill='x')
 
-        # --- Controles de Visualização (Travel e Velocidade) ---
+        # botao para habilitar visualiação das linhas de travel
         self.mostrarTravelVar = tk.BooleanVar(value=True)
-        self.colorirVelocidadeVar = tk.BooleanVar(value=False)
 
         self.chkTravel = ttk.Checkbutton(
             self.control_frame,
@@ -62,21 +61,6 @@ class GcodeWindow(SubWindow):
             state='disabled'
         )
         self.chkTravel.pack(side='right', padx=5)
-
-        self.chkVelocidade = ttk.Checkbutton(
-            self.control_frame,
-            text="Colorir por Velocidade",
-            variable=self.colorirVelocidadeVar,
-            command=self.atualizar_cores_visualizacao,
-            state='disabled'
-        )
-        self.chkVelocidade.pack(side='right', padx=5)
-
-        # Estruturas auxiliares para recálculo rápido de cores
-        self.gCodeTypeLayers = []
-        self.gCodeSpeedLayers = []
-        self.fMin = 0.0
-        self.fMax = 1.0
 
 ############################################################################################
         # tela-container para: label layers, label de valor do slider e escala do slider (vertical)
@@ -164,15 +148,12 @@ class GcodeWindow(SubWindow):
         self.gCodeLayers.clear()
         self.gCodeColorLayers.clear()
         self.gCodePosData = None
-        ##
-        self.gCodeSpeedLayers.clear()
 
         self.gcodeLabelStatusSv.set("Nenhum arquivo carregado.")
         self.layerSlider.config(state='disabled')
         self.layerSliderV.config(state='disabled')
-        ##
+        #
         self.chkTravel.config(state='disabled')
-        self.chkVelocidade.config(state='disabled')
 
         self.simularLayerV("0")
         self.simularGcodeVispy("0")
@@ -204,56 +185,66 @@ class GcodeWindow(SubWindow):
         self.vispy_linha_visual2 = visuals.Line(parent=self.vispy_view.scene)
 
         # inicializando variaveis locais
+        layersM = []
+        layersC = []
+        posicoes = []
+        posicoesAUX = []
+        colorsAUX = []
+        posAtual = [0.0, 0.0, 0.0]
+        zAnterior = None
+        nLayers = 0
         eAnterior = 0.0
-        fAtual = 1000.0  # Valor inicial padrão caso o G-code omita F no começo
         extrusaoRelativa = False
         iniciouImpressao = False
-        posicoes = []
-        posAtual = [0.0, 0.0, 0.0]
 
-        layersM = []
-        layersTipo = []
-        layersVel = []
-
-        posicoesAUX = []
-        tiposAUX = []
-        velsAUX = []
-
-        velocidadesExtrusao = []  # Para descobrir F_min e F_max reais da peça
         try:
+            # inicio da leitura do arquivo gcode
             with open(path, 'r', encoding='utf-8') as f:
                 avisado = False
                 for linha in f:
+
+                    # remove comentários
                     linhaStrip = linha.split(';')[0].strip().upper()
+
+                    # se a linha tiver vazia, vai para proxima iteração do laço
                     if not linhaStrip:
                         continue
 
+                    # separa linha a linha dos comandos gcode
                     comandos = linhaStrip.split()
+
+                    # Pega exatamente a primeira instrução da linha (ex: G1, M82)
                     cmd_principal = comandos[0]
 
+                    # Controle de modo de extrusão, alterna a forma como o código interpretará o valor de E nas próximas linhas
                     if cmd_principal == "M83":
                         extrusaoRelativa = True
                         continue
+
                     elif cmd_principal == "M82":
                         extrusaoRelativa = False
                         continue
+
+                    # comando usado pelo fatiador para zerar o contador do extrusor (comum no início da impressão ou a cada troca de camada).
                     elif cmd_principal == "G92":
                         eReset = re.search(r"E(\-?\d+\.?\d*)", linhaStrip)
                         if eReset:
                             eAnterior = float(eReset.group(1))
                         continue
 
+                    # filtra pra pegar apenas comandos de travel (G0) e extrusão (G1)
                     if cmd_principal in ("G0", "G1"):
+
+                        # extrai as coordenadas do comando (seja negativo ou decimal)
                         xEncontrado = re.search(r"X(\-?\d+\.?\d*)", linhaStrip)
                         yEncontrado = re.search(r"Y(\-?\d+\.?\d*)", linhaStrip)
                         zEncontrado = re.search(r"Z(\-?\d+\.?\d*)", linhaStrip)
                         eEncontrado = re.search(r"E(\-?\d+\.?\d*)", linhaStrip)
-                        fEncontrado = re.search(r"F(\d+\.?\d*)", linhaStrip)
 
-                        if fEncontrado:
-                            fAtual = float(fEncontrado.group(1))
-
+                        # copia da pos atual
                         novaPos = list(posAtual)
+
+                        # extrai somente o valor numérico das coords e reescreve no array novaPos
                         if xEncontrado:
                             novaPos[0] = float(xEncontrado.group(1))
                         if yEncontrado:
@@ -261,23 +252,37 @@ class GcodeWindow(SubWindow):
                         if zEncontrado:
                             novaPos[2] = float(zEncontrado.group(1))
 
+                        # Verifica delta de extrusão (funciona para M82 e M83)
                         deltaE = 0.0
                         if eEncontrado:
+                            # Só entra aqui se a linha contiver a letra E (for mov de extrusao ou retração)
                             eAtual = float(eEncontrado.group(1))
-                            deltaE = eAtual if extrusaoRelativa else (
-                                eAtual - eAnterior)
+
+                            # se M83
+                            if extrusaoRelativa:
+                                deltaE = eAtual
+
+                            # se M82
+                            else:
+                                deltaE = eAtual - eAnterior
+
                             eAnterior = eAtual
 
+                        # Só é extrusão se for G1, houver deslocamento XY e deltaE > 0
                         moveuXY = (novaPos[0] != posAtual[0]) or (
                             novaPos[1] != posAtual[1])
                         movExtruCheck = (
                             cmd_principal == "G1") and moveuXY and (deltaE > 0)
 
+                        # Ignora tudo do Start G-code até a primeira extrusão real acontecer
                         if not iniciouImpressao:
+
+                            # Enquanto a impressora estiver fazendo homing, aquecendo, subindo para Z5 ou descendo até o ponto inicial da borda (skirt), movExtruCheck será False.
                             if movExtruCheck:
                                 iniciouImpressao = True
                                 zAnterior = novaPos[2]
                                 nLayers = 1
+
                             else:
                                 posAtual = novaPos
                                 continue
@@ -296,56 +301,75 @@ class GcodeWindow(SubWindow):
                                 )
                                 avisado = True
 
+                        # Detecta troca de camada quando há extrusão em um novo Z
                         if movExtruCheck and novaPos[2] != zAnterior:
+                            # Verifica se posicoes AUX nao é None
                             if posicoesAUX:
                                 layersM.append(posicoesAUX)
-                                layersTipo.append(tiposAUX)
-                                layersVel.append(velsAUX)
-                                posicoesAUX, tiposAUX, velsAUX = [], [], []
+                                layersC.append(colorsAUX)
+
+                                # limpa buffers
+                                posicoesAUX = []
+                                colorsAUX = []
+
+                            # Atualiza altura anterior (que é a altura da camada que foi adicionada em layersM e C) e o contador de layers
                             zAnterior = novaPos[2]
                             nLayers += 1
 
+                        # Só adiciona aos buffers poscoesAUX e colorAUX se houve mudança de posição
                         if novaPos != posAtual:
+
+                            # se o par de pontos for de extrusão, adicona as cores desse segmento
+                            if movExtruCheck:
+                                color = self.mapaDeCores(1.0)
+
+                            # se o par de pontos for de travel, adicona as cores desse segmento
+                            else:
+                                # O colormap coolwarm retorna uma tupla RGBA (R, G, B, Alpha) onde o Alpha (opacidade) vem como 1.0 (100% opaco). Como listas/tuplas são imutáveis, convertemos para lista.
+                                travel_color = list(self.mapaDeCores(0.0))
+
+                                # mudando a opacidade
+                                travel_color[3] = 0.65
+
+                                # voltando para o formato de tupla
+                                color = tuple(travel_color)
+
+                            # adiciona o par de pontos de cada segmento
                             posicoes.append(posAtual)
                             posicoes.append(novaPos)
+                            posicoesAUX.append(posAtual)
+                            posicoesAUX.append(novaPos)
 
-                            # Salva os pares (vértice inicial e final do segmento)
-                            posicoesAUX.extend([posAtual, novaPos])
-                            tiposAUX.extend([movExtruCheck, movExtruCheck])
-                            velsAUX.extend([fAtual, fAtual])
+                            colorsAUX.append(color)
+                            colorsAUX.append(color)
 
-                            if movExtruCheck:
-                                velocidadesExtrusao.append(fAtual)
-
+                        # atualiza a posAtual
                         posAtual = novaPos
 
+                # Salva a última camada restante no buffer
+                # dps que sai do laço, preciso add o que tava no buffer por ultimo pq é referente a ultima camada que só termina quando sai do laço
                 if posicoesAUX:
                     layersM.append(posicoesAUX)
-                    layersTipo.append(tiposAUX)
-                    layersVel.append(velsAUX)
+                    layersC.append(colorsAUX)
 
+                # Atualizando a var global da classe referente ao numero de camadas
                 self.nLayers = len(layersM)
-
-                # Define escala min/max apenas com base nas velocidades de extrusão
-                if velocidadesExtrusao:
-                    self.fMin = min(velocidadesExtrusao)
-                    self.fMax = max(velocidadesExtrusao)
-                else:
-                    self.fMin, self.fMax = 0.0, 1.0
-
-                for move, tipo, vel in zip(layersM, layersTipo, layersVel):
-                    self.gCodeLayers.append(np.array(move, dtype=np.float32))
-                    self.gCodeTypeLayers.append(np.array(tipo, dtype=bool))
-                    self.gCodeSpeedLayers.append(
-                        np.array(vel, dtype=np.float32))
-
-                # Habilita os checkbuttons e gera a tabela de cores inicial
-                self.chkTravel.config(state='normal')
-                self.chkVelocidade.config(state='normal')
-                self.atualizar_cores_visualizacao()
 
             # Converte as listas de coordenadas e cores de segmentos em arrays np (mais eficiente pra trabalhar com vispy)
             self.gCodePosData = np.array(posicoes, dtype=np.float32)
+            # self.gCodeCorData = np.array(colors, dtype=np.float32)
+
+            # mesma coisa que o debaixo, só é mais eficiente: add a 3ª dimensão dos dados que seria a lista que armazena cada camada como elemento
+            for move, moveColor in zip(layersM[:nLayers], layersC[:nLayers]):
+                self.gCodeLayers.append(np.array(move, dtype=np.float32))
+                self.gCodeColorLayers.append(
+                    np.array(moveColor, dtype=np.float32))
+
+            # bloco mais simples
+            # for i in range(0, nLayers, 1):
+            #     self.gCodeLayers.append(np.array(layersM[i], dtype=np.float32))
+            #     self.gCodeColorLayers.append(
+            #         np.array(layersC[i], dtype=np.float32))
 
             # habilitando o slider Horizontal
             self.layerSlider.config(state='normal')
@@ -355,6 +379,11 @@ class GcodeWindow(SubWindow):
             self.layerSliderVar.set(self.nLayers)
             self.layerSliderV.config(state='normal')
             self.simularLayerV(str(nLayers))
+
+            # Habilita a visualização das linhas de travel e aplica o estado atual do checkbox
+            self.chkTravel.config(state='normal')
+            if not self.mostrarTravelVar.get():
+                self.atualizar_cores_visualizacao()
 
             # Ajuste de camera
             # Pega a coordenada mínima que aparece em todos os eixos das coordenadas na lista de gcode
@@ -387,43 +416,37 @@ class GcodeWindow(SubWindow):
             self.layerSliderV.config(state='disabled')
 
     def atualizar_cores_visualizacao(self):
-        if not self.gCodeLayers:
+        if not self.gCodeColorLayers:
             return
 
-        self.gCodeColorLayers.clear()
-        mostrar_travel = self.mostrarTravelVar.get()
-        colorir_vel = self.colorirVelocidadeVar.get()
+        # Define opacidade: 0.65 quando marcado, 0.0 (invisível) quando desmarcado
+        novo_alpha = 0.65 if self.mostrarTravelVar.get() else 0.0
 
-        # Cor padrão de extrusão (vermelho do colormap) e travel (azul)
-        cor_extrusao_padrao = np.array(self.mapaDeCores(1.0), dtype=np.float32)
-        cor_travel = np.array(self.mapaDeCores(0.0), dtype=np.float32)
-        # Alpha = 0 oculta o travel na GPU
-        cor_travel[3] = 0.25 if mostrar_travel else 0.0
+        # Varre as cores dos vértices de cada camada do gcode
+        for cores_camada in self.gCodeColorLayers:
 
-        span_vel = self.fMax - self.fMin
+            # Essas duas linhas utilizam uma técnica muito comum e poderosa da biblioteca NumPy chamada Indexação Booleana (Boolean Masking). Ela permite filtrar e modificar milhares de valores simultaneamente sem precisar escrever laços for lentos.
+            # cores_camada é uma matriz de formato (N, 4), onde N é o número de vértices daquela camada e 4 são os canais de cor RGBA (Red, Green, Blue, Alpha/Opacidade).
+            # No colormap coolwarm: travel (0.0) tem Red < 0.5; extrusão (1.0) tem Red > 0.5
 
-        for tipos, vels in zip(self.gCodeTypeLayers, self.gCodeSpeedLayers):
-            n_vertices = len(tipos)
-            cores_camada = np.zeros((n_vertices, 4), dtype=np.float32)
+            # O símbolo : antes da vírgula significa "pegue todas as linhas" (todos os vértices da camada).
+            # O 0 depois da vírgula significa "pegue apenas a coluna 0" (o canal Red).
+            # cores_camada[:, 0] = uma lista unidimensional apenas com os valores de vermelho para cada vértice
+            # mascara_travel = lista cores_camada[:, 0] só que para os vértices com valor de Red < 0.5 (travel) ele substituia o valor para "True" e se for maior (Extrusão) ele substitui para "False"
+            mascara_travel = cores_camada[:, 0] < 0.5
 
-            # 1. Aplica cor de travel em todos os índices onde tipos == False
-            cores_camada[~tipos] = cor_travel
+            # Ao passar mascara_travel no lugar do índice das linhas, o NumPy seleciona apenas as linhas onde a máscara é True e atualiza o canal Alpha de cada uma dessas linhas (visualização do travel), ignorando completamente as linhas False
+            cores_camada[mascara_travel, 3] = novo_alpha
 
-            # 2. Aplica cor de extrusão nos índices onde tipos == True
-            if colorir_vel and span_vel > 0:
-                # Normaliza velocidades entre 0.0 e 1.0
-                vel_norm = np.clip(
-                    (vels[tipos] - self.fMin) / span_vel, 0.0, 1.0)
-                cores_camada[tipos] = self.mapaDeCores(
-                    vel_norm).astype(np.float32)
-            else:
-                cores_camada[tipos] = cor_extrusao_padrao
+            # Uma alternativa clássica a essas duas linhas seria (recursos do Numpy):
+            # for i in range(len(cores_camada)):
+            #    if cores_camada[i][0] < 0.5:
+            #        cores_camada[i][3] = novo_alpha
+            # Porém, em um arquivo G-code grande (com 200.000 vértices), o for em Python executaria 200.000 iterações lentas toda vez que você clicasse no checkbox. Com a máscara booleana, o NumPy executa toda essa operação em código C compilado de uma única vez, levando frações de milissegundo.
 
-            self.gCodeColorLayers.append(cores_camada)
-
-        # Força a atualização imediata na tela mantendo a posição atual dos sliders
+        # Redesenha a visualização atual respeitando a posição do slider vertical
         self.simularLayerV(str(self.currentLayer))
-        self.simularGcodeVispy(str(int(self.layerSliderVarH.get())))
+        # self.simularGcodeVispy(str(int(self.layerSliderVarH.get())))
 
     def simularLayerV(self, sliderValStr):
 
@@ -447,7 +470,7 @@ class GcodeWindow(SubWindow):
         gCodeAcumulado = np.concatenate(camadas_para_unir, axis=0)
         gCodeAcumuladoCor = np.concatenate(cor_camadas, axis=0)
 
-        # inicializa a camada selecionada com o slider vertical em 100%
+        # inicializa a camada selecionada com o slider horizontal em 100%
         self.simularGcodeVispy(str(len(self.gCodeLayers[self.currentLayer-1])))
 
         # renderizando gcode das camadas até a camda atual definida pelo o usuário no sliderV
@@ -460,31 +483,35 @@ class GcodeWindow(SubWindow):
             connect='segments'
         )
 
-        # Se a camada atual n for a primeira, ele habilita a construção da sombra das camadas anteriores
+        # Se a camada atual não for a primeira, ele habilita a construção da sombra das camadas anteriores
         if self.currentLayer > 1:
 
-            # pegas as camadas até a anterior a atual (pq é a sombra)
+            # pegas as camadas (coordenadas e cores) até a anterior a atual (pq é a sombra)
             camadas_para_unir_Sup = self.gCodeLayers[:self.currentLayer-1]
-            # n fiz uma copia da lista de cores de comandos para cada camada pq como vou usar uma só cor pra sombra, posso usar a mesma lista de cima que me fornecerá o mesmo num de elementos
+            cores_para_unir_Sup = self.gCodeColorLayers[:self.currentLayer-1]
 
-            # concatena todos os movs das camdas em um unico vetor
+            # concatena todos os movs das camdas e cores em vetores Numpy
             gCodeAcumuladoSup = np.concatenate(camadas_para_unir_Sup, axis=0)
+            gCodeAcumuladoCorRef = np.concatenate(cores_para_unir_Sup, axis=0)
 
-            # Agora self.gCodeAcumuladoSup é um único array NumPyzão com formato (todos os movs/linhas gcode de camdas até a camada atual-1, 3)
-
-            cor_escolhida = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+            # Filtra apenas os vértices de EXTRUSÃO (onde canal Vermelho R > 0.5), descartando os travels
+            # mascara_extrusão é uma lista onde pega todos os vértices de extrusão (canal 0 (Red) do RGB > 0.5) e coloca true, para os vertices com R < 0.5 coloca false
+            mascara_extrusao = gCodeAcumuladoCorRef[:, 0] > 0.5
+            # Atualiza gCodeAcumuladoSup pra ter somente os vertices identificados com true (extrusão neste caso)
+            gCodeAcumuladoSup = gCodeAcumuladoSup[mascara_extrusao]
 
             # Pegamos o número total de linhas acumuladas, como o numero de linhas de comando gcode tem o mesmo numero de linhas das suas respectivas cores de mov, uso a mesma lista (comandos/movs)
             total_linhas = len(gCodeAcumuladoSup)
-
-            # Criamos a matriz de cores repetindo a 'cor_escolhida' para cada linha do G-code
-            gCodeAcumuladoCorSup = np.tile(
-                cor_escolhida, (total_linhas, 1))
 
             # Trava de segurança: se o array final por acaso estiver vazio, não renderiza
             if total_linhas == 0:
                 self.vispy_linha_visual2.visible = False
                 return
+
+            # Criamos a matriz de cores repetindo a 'cor_escolhida' para cada linha do G-code
+            cor_escolhida = np.array([0.0, 0.0, 0.0, 0.5], dtype=np.float32)
+            gCodeAcumuladoCorSup = np.tile(
+                cor_escolhida, (total_linhas, 1))
 
             # Desabilita a renderização mas deixa toda a estrutura de visualização construida em segundo plano
             self.vispy_linha_visual2.visible = False
@@ -492,7 +519,7 @@ class GcodeWindow(SubWindow):
                 pos=gCodeAcumuladoSup,
                 color=gCodeAcumuladoCorSup,
                 # utilizando strip ao inves de segment pq n preciso que a sombra passe pedaço por pedaço das trajetorias e sim que pode gerar de uma vez direto
-                connect='strip'
+                connect='segments'
             )
 
         else:
