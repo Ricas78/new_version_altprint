@@ -29,8 +29,9 @@ class Label_Container:
         # lista p/ armazenar os frames, dicionario p/ armazenar os textos digitados nos entrys, lista p/ armazenar todos os entrys dinamicos juntos
         self.frames: List[ttk.Frame] = []
         # Chave composta (frame_ref, line) unifica campos estáticos e dinâmicos
+        # Dicionarios para armazenar os valores dos entrys e checkbuttons dos parametros
         self.entry: Dict[Tuple[int, int], ttk.Entry] = {}
-        # self.din_entry = []
+        self.check_vars: Dict[Tuple[int, int], tk.BooleanVar] = {}
 
         # Constrói os sub-containers base para permitir dimensionamento independente de colunas
         for i in range(self.n_frames):
@@ -153,6 +154,36 @@ class Label_Container:
                 text_button=text_button,
                 command_function=callback_indexado
             )
+
+    def inserir_parametro_check(
+        self,
+        frame_ref: int,
+        text_label: str,
+        bool_variable: Optional[tk.BooleanVar] = None,
+        command_function: Optional[Callable] = None,
+        start_state: str = 'normal',
+        # Callable só indica que será passada uma função generica (com qualquer entrada e qualquer saida)
+        line: int = 0
+    ) -> None:
+
+        if bool_variable is None:
+            bool_variable = tk.BooleanVar(value=False)
+
+         # criação da Label e posicionamento
+        ttk.Label(self.frames[frame_ref], text=text_label).grid(
+            row=line, column=0, padx=5, pady=5, sticky="w")
+
+        # criação do Checkbutton e posicionamento, apenas a caixinha de check
+        ttk.Checkbutton(
+            self.frames[frame_ref],
+            text="",
+            variable=bool_variable,
+            command=command_function,
+            state=start_state
+        ).grid(row=line, column=1, padx=5, pady=5, sticky="w")
+
+        # Salva a referência no dicionário pela coordenada (frame_ref, line)
+        self.check_vars[(frame_ref, line)] = bool_variable
 
     def atualizar_texto_entry(
         self,

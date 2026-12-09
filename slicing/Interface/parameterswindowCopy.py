@@ -288,8 +288,8 @@ class ParametersWindow(SubWindow):
             text_label="Z offset (mm):",
             width_entry=5,
             text_entry="0",
-            flag_button=False,
-            text_button=None,
+            flag_button=True,
+            text_button="New Offset",
             command_function=None
         )
 
@@ -426,14 +426,9 @@ class ParametersWindow(SubWindow):
         )
 
         # criando o parametro que estará dentro do frame 17 da Labelframe "Common Printing Parameters"
-        self.labelContainers[2].inserir_parametro(
+        self.labelContainers[2].inserir_parametro_check(
             frame_ref=17,
-            text_label="Best path:",
-            width_entry=5,
-            text_entry="True",
-            flag_button=False,
-            text_button=None,
-            command_function=None
+            text_label="Best path:"
         )
 
         ### Non-flexible region parameters LabelFrame ###
@@ -514,14 +509,9 @@ class ParametersWindow(SubWindow):
         )
 
         # criando o parametro que estará dentro do frame 2 da Labelframe "Flexible region parameters"
-        self.labelContainers[4].inserir_parametro(
+        self.labelContainers[4].inserir_parametro_check(
             frame_ref=2,
-            text_label="Horizontal gap:",
-            width_entry=5,
-            text_entry="True",
-            flag_button=False,
-            text_button=None,
-            command_function=None
+            text_label="Horizontl gap:"
         )
 
         # OBS: os parametros dos frames 3 e 4 desta Labelframe foram inseridos na fç lambda do numero de flex regions definido na Labelframe Stl files
