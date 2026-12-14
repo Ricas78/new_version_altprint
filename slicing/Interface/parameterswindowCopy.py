@@ -12,11 +12,6 @@ from typing import Optional, List, Dict
 # import sys
 
 
-X_MAX_DEFAULT = 220
-Y_MAX_DEFAULT = 220
-Z_MAX_DEFAULT = 220
-
-
 class ParametersWindow(SubWindow):
     """Aba responsável pela configuração dos parâmetros de fatiamento e visualização 3D de STLs.
 
@@ -71,6 +66,8 @@ class ParametersWindow(SubWindow):
         self.offset_x: float = 0.0
         self.offset_y: float = 0.0
         self.offset_z: float = 0.0
+        self.zero_offset_x: float = 0.0
+        self.zero_offset_y: float = 0.0
 
         # Criação e preenchimento das LabelsFrames para todos os parametros/arquivos de input do fatiador
         self.build_parameters_forms()
@@ -97,7 +94,8 @@ class ParametersWindow(SubWindow):
             text_entry="selecione o arquivo STL",
             flag_button=True,
             text_button="search",
-            command_function=lambda: self.select_stl(is_flex_region=False)
+            command_function=lambda: self.select_stl(
+                is_flex_region=False, label_container=self.labelContainers[1])
         )
 
         # criando o parametro que estará dentro do frame 1 da Labelframe "STL Files"
@@ -121,7 +119,7 @@ class ParametersWindow(SubWindow):
                 flag_button=True,
                 text_button="search",
                 command_function=lambda idx: self.select_stl(
-                    is_flex_region=True, flex_index=idx)
+                    is_flex_region=True, label_container=self.labelContainers[1], flex_index=idx)
             ),
                 self.labelContainers[4].inserir_parametros_dinamicos(
                     dict_frame_ref_entry=self.labelContainers[0].entry,
@@ -212,8 +210,12 @@ class ParametersWindow(SubWindow):
             text_entry="220.0",
             flag_button=True,
             text_button="Rebuild Build volume",
-            command_function=lambda: [self.clean_stls(all_region=True), self.generate_build_volume(
-                side_frame="left", label_container=self.labelContainers[1], frame_ref_entry_X=2, frame_ref_entry_Y=3, frame_ref_entry_Z=4)]
+            command_function=lambda: [self.clean_stls(all_region=True),
+                                      self.generate_build_volume(side_frame="left",
+                                                                 label_container=self.labelContainers[1],
+                                                                 frame_ref_entry_X=2, frame_ref_entry_Y=3,
+                                                                 frame_ref_entry_Z=4)
+                                      ]
         )
 
         # criando o parametro que estará dentro do frame 5 da Labelframe "Printer Setup"
@@ -265,7 +267,7 @@ class ParametersWindow(SubWindow):
             frame_ref=2,
             text_label="X offset (mm):",
             width_entry=5,
-            text_entry="0",
+            text_entry="0.0",
             flag_button=False,
             text_button=None,
             command_function=None
@@ -276,7 +278,7 @@ class ParametersWindow(SubWindow):
             frame_ref=3,
             text_label="Y offset (mm):",
             width_entry=5,
-            text_entry="0",
+            text_entry="0.0",
             flag_button=False,
             text_button=None,
             command_function=None
@@ -287,10 +289,11 @@ class ParametersWindow(SubWindow):
             frame_ref=4,
             text_label="Z offset (mm):",
             width_entry=5,
-            text_entry="0",
+            text_entry="0.0",
             flag_button=True,
             text_button="New Offset",
-            command_function=None
+            command_function=lambda: self.translate_stl(
+                label_container=self.labelContainers[2], frame_ref_entry_X=2, frame_ref_entry_Y=3)
         )
 
         # criando o parametro que estará dentro do frame 5 da Labelframe "Common Printing Parameters"
@@ -527,7 +530,7 @@ class ParametersWindow(SubWindow):
             command_function=None
         )
 
-    def select_stl(self, is_flex_region: bool, flex_index: int = None):
+    def select_stl(self, is_flex_region: bool, label_container: Label_Container, frame_ref_entry_X: int = 2, frame_ref_entry_Y: int = 3, flex_index: int = None):
 
         if (not is_flex_region):
 
@@ -564,7 +567,7 @@ class ParametersWindow(SubWindow):
 
             self.modelo_stl_visual = stl_visual
 
-            # MATEMÁTICA DE CENTRALIZAÇÃO (Continua exatamente igual)
+            # MATEMÁTICA DE CENTRALIZAÇÃO (Continua exatamente igual ao Altprint?)
             x_min, x_max = np.min(vertices[:, 0]), np.max(vertices[:, 0])
             y_min, y_max = np.min(vertices[:, 1]), np.max(vertices[:, 1])
             z_min, z_max = np.min(vertices[:, 2]), np.max(vertices[:, 2])
@@ -572,9 +575,28 @@ class ParametersWindow(SubWindow):
             centro_x = (x_min + x_max) / 2
             centro_y = (y_min + y_max) / 2
 
-            self.offset_x = (X_MAX_DEFAULT / 2) - centro_x
-            self.offset_y = (Y_MAX_DEFAULT / 2) - centro_y
+            # Acessa de forma segura o valor do parametro X_build_volume digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
+            try:
+                X_max_build_volume = float(
+                    label_container.entry[(frame_ref_entry_X, 0)].get())
+            except (ValueError, KeyError):
+                print("Digite um valor númerico para o parâmetro X_build_volume")
+                return
+
+            # Acessa de forma segura o valor do parametro Y_build_volume digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
+            try:
+                Y_max_build_volume = float(
+                    label_container.entry[(frame_ref_entry_Y, 0)].get())
+            except (ValueError, KeyError):
+                print("Digite um valor númerico para o parâmetro Y_build_volume")
+                return
+
+            self.zero_offset_x = (X_max_build_volume / 2) - centro_x
+            self.zero_offset_y = (Y_max_build_volume / 2) - centro_y
             self.offset_z = 0.0 - z_min
+
+            self.offset_x = self.zero_offset_x
+            self.offset_y = self.zero_offset_y
 
         else:
 
@@ -651,9 +673,48 @@ class ParametersWindow(SubWindow):
 
         # Atualiza a tela
         self.vispyCanvas.update()
-        # except Exception as e:
-        #     messagebox.showerror("Erro ao carregar STL",
-        #                          f"Não foi possível ler o arquivo STL:\n{e}")
+
+    def translate_stl(self, label_container: Label_Container, frame_ref_entry_X: int, frame_ref_entry_Y: int):
+
+        # Garante que o usuário tenha colocado o stl principal da peça antes de aplicar offset
+        if self.modelo_stl_visual is None:
+            messagebox.showwarning(
+                "Aviso", "Carregue um modelo STL antes de aplicar o offset.")
+            return
+
+        # Acessa de forma segura o valor do parametro X offset digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
+        try:
+            X_offset = float(
+                label_container.entry[(frame_ref_entry_X, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro X offset")
+            return
+
+        # Acessa de forma segura o valor do parametro Y offset digitado no entry do respectivo sub-frame do frame labelcontainer contido no dicionario que os endereça
+        try:
+            Y_offset = float(
+                label_container.entry[(frame_ref_entry_Y, 0)].get())
+        except (ValueError, KeyError):
+            print("Digite um valor númerico para o parâmetro Y offset")
+            return
+
+        # Atualizando o offset da peça no plano XY a partir do ponto zero do plano definido em select_stl()
+        self.offset_x = self.zero_offset_x + X_offset
+        self.offset_y = self.zero_offset_y + Y_offset
+
+        # Aplicando o vetor de translação no stl principal
+        self.modelo_stl_visual.transform = MatrixTransform()
+        self.modelo_stl_visual.transform.translate(
+            (self.offset_x, self.offset_y, self.offset_z))
+
+        # Aplicando o vetor de translação nos stls das regiões flexíveis
+        if self.regioes_flexiveis_visuais is not None:
+            for flex_model in self.regioes_flexiveis_visuais.values():
+                flex_model.transform = MatrixTransform()
+                flex_model.transform.translate((
+                    self.offset_x, self.offset_y, self.offset_z))
+
+        self.vispyCanvas.update()
 
     def select_file(self, typefile: str, label_container_ref: int, frame_ref: int, line_ref: int = 0):
 
@@ -692,6 +753,12 @@ class ParametersWindow(SubWindow):
         """
         # limpa os stls de todas as regiões de forma segura
         if all_region:
+
+            # Atualiza o valor do offset no plano XY
+            self.labelContainers[2].atualizar_texto_entry(
+                frame_ref=2, new_text="0.0")
+            self.labelContainers[2].atualizar_texto_entry(
+                frame_ref=3, new_text="0.0")
 
             # limpa o stl da região não flexivel, verifica primeiro se tinha algum stl na região padrão antes
             if self.modelo_stl_visual:
