@@ -33,21 +33,72 @@ class ParametersWindow(SubWindow):
 
         self.labelContainers: List[Label_Container] = []
 
-        # criando Canvas (container dinamico com scroll) que conterá o container dos parametros
-        self.canvas_scroll = tk.Canvas(
-            self.subwindow, highlightthickness=0, width=565)
+        # 1. Container principal da coluna esquerda (agrupa scroll, área de scroll e botão "slice" fixo embaixo)
+        self.left_panel = ttk.Frame(self.subwindow)
+        self.left_panel.pack(side='left', fill='y')
 
-        # criando a scrollbar
+        # 2. Rodapé fixo na base do painel esquerdo (empacotado ANTES do canvas para garantir prioridade de espaço)
+        self.footer_frame = ttk.Frame(self.left_panel, padding=(10, 8))
+        self.footer_frame.pack(side='bottom', fill='x')
+
+        # Separador visual sutil entre os parâmetros roláveis e o botão fixo
+        ttk.Separator(self.left_panel, orient='horizontal').pack(
+            side='bottom', fill='x')
+
+        # Botão principal "Slice" (usando tk ao invés de ttk para personalizar as cores e efeitos no botão)
+        self.btnSlice = tk.Button(
+            self.footer_frame,
+            text="Slice",
+            bg="#2E7D32",               # Cor de fundo (ex: verde escuro)
+            fg="#FFFFFF",               # Cor do texto (branco)
+            activebackground="#1B5E20",  # Cor de fundo ao clicar/passar o mouse
+            activeforeground="#FFFFFF",  # Cor do texto ao clicar
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",              # Remove a borda 3D clássica do Tkinter
+            bd=0,
+            cursor="hand2",             # Muda o cursor para "mãozinha" ao passar por cima
+            command=None  # Substitua pelo método que inicia o fatiamento
+        )
+        self.btnSlice.pack(fill='x', ipady=4)
+
+        # Efeito ao passar o mouse por cima
+        self.btnSlice.bind(
+            "<Enter>", lambda e: self.btnSlice.config(bg="#388E3C"))
+        self.btnSlice.bind(
+            "<Leave>", lambda e: self.btnSlice.config(bg="#2E7D32"))
+
+        # 3. Criando Canvas (container dinâmico com scroll) acima do rodapé fixo
+        self.canvas_scroll = tk.Canvas(
+            self.left_panel, highlightthickness=0, width=565
+        )
+
+        # Criando a scrollbar
         self.scrollbar = ttk.Scrollbar(
-            self.subwindow, orient="vertical", command=self.canvas_scroll.yview)
+            self.left_panel, orient="vertical", command=self.canvas_scroll.yview
+        )
 
         # Vincula o Canvas à Barra de Rolagem
         self.canvas_scroll.configure(yscrollcommand=self.scrollbar.set)
 
-        # Primeiro posicionamos a scrollbar na extrema esquerda
-        self.scrollbar.pack(side='left', fill='y', padx=10, pady=5)
-        # Depois o canvas ocupa o lado esquerdo (direita da scrollbar) e expande dinamicamente conforme os frames contidos nele crescem
-        self.canvas_scroll.pack(side='left', fill='y')
+        # Posiciona a scrollbar e o canvas no espaço superior restante
+        self.scrollbar.pack(side='left', fill='y', padx=(10, 5), pady=5)
+        self.canvas_scroll.pack(side='left', fill='both', expand=True)
+
+        # # criando Canvas (container dinamico com scroll) que conterá o container dos parametros
+        # self.canvas_scroll = tk.Canvas(
+        #     self.subwindow, highlightthickness=0, width=565)
+
+        # # criando a scrollbar
+        # self.scrollbar = ttk.Scrollbar(
+        #     self.subwindow, orient="vertical", command=self.canvas_scroll.yview)
+
+        # # Vincula o Canvas à Barra de Rolagem
+        # self.canvas_scroll.configure(yscrollcommand=self.scrollbar.set)
+
+        # # Primeiro posicionamos a scrollbar na extrema esquerda
+        # self.scrollbar.pack(side='left', fill='y', padx=10, pady=5)
+        # # Depois o canvas ocupa o lado esquerdo (direita da scrollbar) e expande dinamicamente conforme os frames contidos nele crescem
+        # self.canvas_scroll.pack(side='left', fill='y')
 
         # criando container que ditará o tamanho do scroll dinamicamente para abrigar todas as labels dos parametros
         self.container_parameters = ttk.Frame(self.canvas_scroll)
@@ -241,14 +292,12 @@ class ParametersWindow(SubWindow):
             Label_Container(self.common_print_parameters, 18))
 
         # criando o parametro que estará dentro do frame 0 da Labelframe "Common Printing Parameters"
-        self.labelContainers[2].inserir_parametro(
+        self.labelContainers[2].inserir_parametro_options(
             frame_ref=0,
             text_label="Infill angle (°):",
-            width_entry=5,
-            text_entry="180",
-            flag_button=False,
-            text_button=None,
-            command_function=None
+            options=["0", "90", "180", "270"],
+            default_option="180",
+            width_combobox=5
         )
 
         # criando o parametro que estará dentro do frame 1 da Labelframe "Common Printing Parameters"

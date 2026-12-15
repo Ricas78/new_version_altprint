@@ -185,6 +185,63 @@ class Label_Container:
         # Salva a referência no dicionário pela coordenada (frame_ref, line)
         self.check_vars[(frame_ref, line)] = bool_variable
 
+    def inserir_parametro_options(
+        self,
+        frame_ref: int,
+        text_label: str,
+        options: List[str],
+        default_option: Optional[str] = None,
+        width_combobox: int = 10,
+        command_function: Optional[Callable] = None,
+        line: int = 0
+    ) -> None:
+        """Cria e insere uma Label e um Combobox somente leitura com opções pré-definidas.
+
+        Args:
+            frame_ref: Índice do sub-frame na lista `self.frames`.
+            text_label: Texto exibido na Label descritiva.
+            options: Lista de strings com as opções permitidas para seleção.
+            default_option: Valor selecionado inicialmente. Se None, seleciona o primeiro item de `options`.
+            width_combobox: Largura em caracteres do Combobox.
+            command_function: Callback opcional executado quando o usuário escolhe uma opção.
+            line: Linha do grid dentro do sub-frame alvo.
+        """
+        # 1. Criação da Label e posicionamento
+        ttk.Label(self.frames[frame_ref], text=text_label).grid(
+            row=line, column=0, padx=5, pady=5, sticky="w"
+        )
+
+        # 2. Criação do Combobox em modo 'readonly' (bloqueia digitação livre)
+        combo_widget = ttk.Combobox(
+            self.frames[frame_ref],
+            values=options,
+            width=width_combobox,
+            state="readonly"
+        )
+
+        # Define o valor inicial
+        if default_option is not None and default_option in options:
+            combo_widget.set(default_option)
+        # Se default_option é None, seleciona a primeira opção das opções por padrão
+        elif options:
+            combo_widget.current(0)
+
+        # Vincula evento de seleção, caso uma função callback seja passada
+        # (Não estou usando no momento)
+        if command_function is not None:
+            combo_widget.bind("<<ComboboxSelected>>",
+                              lambda event: command_function())
+
+        # Posicionamento do widget de seleção de opções
+        combo_widget.grid(row=line, column=1, padx=5, pady=5, sticky="w")
+
+        # 3. Armazena no mesmo dicionário `self.entry` para manter o padrão de leitura `.get()`
+        self.entry[(frame_ref, line)] = combo_widget
+
+        # Para ler o valor armazenado, basta:
+        # angulo_infill = int(self.labelContainers[2].entry[(0, 0)].get())
+        # Porque o ttk.Combobox é subclasse de ttk.Entry, por isso pode também usar o método .get()
+
     def atualizar_texto_entry(
         self,
         frame_ref: int,
