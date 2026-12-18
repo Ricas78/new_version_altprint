@@ -536,7 +536,7 @@ class ParametersWindow(SubWindow):
 
         # criando e armazenando toda a estrutura que será inserida dentro da Labelframe dos "Flexible region parameters"
         self.labelContainers.append(
-            Label_Container(self.flex_region_parameters, 6))
+            Label_Container(self.flex_region_parameters, 5))
 
         # criando o parametro que estará dentro do frame 0 da Labelframe "Flexible region parameters"
         self.labelContainers[4].inserir_parametro(
@@ -569,15 +569,15 @@ class ParametersWindow(SubWindow):
         # OBS: os parametros dos frames 3 e 4 desta Labelframe foram inseridos na fç lambda do numero de flex regions definido na Labelframe Stl files
 
         # criando o parametro que estará dentro do frame 5 da Labelframe "Flexible region parameters"
-        self.labelContainers[4].inserir_parametro(
-            frame_ref=5,
-            text_label="Orientation gap:",
-            width_entry=5,
-            text_entry="True",
-            flag_button=False,
-            text_button=None,
-            command_function=None
-        )
+        # self.labelContainers[4].inserir_parametro(
+        #     frame_ref=5,
+        #     text_label="Orientation gap:",
+        #     width_entry=5,
+        #     text_entry="True",
+        #     flag_button=False,
+        #     text_button=None,
+        #     command_function=None
+        # )
 
     def select_stl(self, is_flex_region: bool, label_container: Label_Container, frame_ref_entry_X: int = 2, frame_ref_entry_Y: int = 3, flex_index: int = None):
 

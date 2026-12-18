@@ -133,7 +133,7 @@ class FlexPrint(BasePrint):  # definição da classe responsável por implementa
                     flex_regions_gapped.append(create_gaps(flex_regions[region],
                                                            self.process.horizontal_num_gap[region],
                                                            self.process.horizontal_perc_gap[region],
-                                                           self.process.orientation_gap))
+                                                           self.process.infill_angle[0]))
 
                 # em caso de "False", não existe gap, apenas as regiões flexíveis
                 elif (not (self.process.horizontal_gap_flex_infill) or (self.process.horizontal_perc_gap[region] == 0) or (self.process.horizontal_num_gap[region] == 0)):

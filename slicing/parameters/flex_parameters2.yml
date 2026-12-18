@@ -1,0 +1,27 @@
+model_file: bar.stl 
+flex_model_file: flex.stl 
+start_script: scripts/start.gcode
+end_script: scripts/end.gcode
+infill_angle: [180] 
+infill_gap: 0.5 
+offset: [100, 75, 0] 
+external_adjust: 0.5 
+perimeter_num: 2 
+perimeter_gap: 0.5 
+skirt_distance: 10 
+skirt_num: 3 
+skirt_gap: 0.6 
+overlap: 0.0 
+first_layer_flow: 1 
+flow: 1 
+speed: 2400 
+flex_flow: 0.6 
+flex_speed: 3300 
+retract_flow: 0.6 
+retract_speed: 3300 
+retract_ratio: 0.9 
+horizontal_gap_flex_infill: True 
+horizontal_num_gap: 3 
+horizontal_perc_gap: 0.31 
+best_path: True 
+verbose: True
